@@ -1,0 +1,635 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Liquid Glass Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: header and status chips, a ruled test-chart stage carrying three glass layers
+   (preset pill, draggable lens, composer), then a control panel and a support table. */
+:root {
+  --bg: #eef1f4;
+  --surface: #ffffff;
+  --fg: #14181d;
+  --muted: #556170;
+  --line: #d3dae2;
+  --accent: #0a62bd;
+  --ok: #17794a;
+  --warn: #9a5b00;
+  --font-ui: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1116; --surface: #161c23; --fg: #e8edf2; --muted: #98a3b0;
+    --line: #27303a; --accent: #6cb2ff; --ok: #5fd39a; --warn: #f0b35a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1116; --surface: #161c23; --fg: #e8edf2; --muted: #98a3b0;
+  --line: #27303a; --accent: #6cb2ff; --ok: #5fd39a; --warn: #f0b35a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+}
+.wrap { max-width: 980px; margin-inline: auto; display: flex; flex-direction: column; gap: 28px; }
+
+h1 { font-size: clamp(26px, 5vw, 36px); line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 16px; margin: 0 0 12px; letter-spacing: -0.005em; }
+.lead { margin: 0; color: var(--muted); max-width: 62ch; }
+
+.chips { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 16px 0 0; }
+.chip {
+  font-family: var(--font-mono); font-size: 12px;
+  padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--muted);
+}
+.chip b { font-weight: 500; color: var(--fg); }
+.chip[data-state="ok"] b { color: var(--ok); }
+.chip[data-state="warn"] b { color: var(--warn); }
+
+/* ---------- Stage: the test chart behind the glass ---------- */
+.stage {
+  position: relative;
+  height: clamp(480px, 74vh, 640px);
+  border-radius: 22px;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.20) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,0.20) 0 1px, transparent 1px 40px),
+    radial-gradient(60% 70% at 16% 22%, #ff7a3d 0, transparent 62%),
+    radial-gradient(55% 60% at 86% 28%, #e0338f 0, transparent 62%),
+    radial-gradient(70% 70% at 58% 100%, #12b5a2 0, transparent 60%),
+    linear-gradient(135deg, #1b1650, #0b2a4a);
+}
+.scene { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.scene-word {
+  position: absolute; left: 24px; top: 20%;
+  font-weight: 700; font-size: clamp(56px, 15vw, 164px); line-height: 1;
+  letter-spacing: -0.04em; color: rgba(255,255,255,0.94);
+  white-space: nowrap;
+}
+.scene-ruler {
+  position: absolute; left: 0; top: 52%; display: flex; width: 100%;
+  font-family: var(--font-mono); font-size: 11px; color: rgba(255,255,255,0.85);
+}
+.scene-ruler span { flex: 0 0 40px; padding-left: 4px; border-left: 1px solid rgba(255,255,255,0.55); }
+.scene-bars {
+  position: absolute; left: 0; right: 0; top: 60%; height: 26px;
+  background: linear-gradient(90deg, #ffd23f 0 28%, #ffffff 28% 52%, #0a0e28 52% 76%, #46e0c0 76% 100%);
+}
+.scene-bars::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 40px; height: 6px;
+  background: repeating-linear-gradient(90deg, #fff 0 6px, transparent 6px 12px);
+}
+
+/* ---------- Glass ---------- */
+.glass {
+  position: absolute;
+  z-index: 2;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.35);
+  background: rgba(255,255,255,0.10);
+  -webkit-backdrop-filter: blur(4px) saturate(160%);
+          backdrop-filter: blur(4px) saturate(160%);
+  /* The rim is mostly shading now. White edge light is scaled by --rim (default low),
+     and the colored fringe comes from the dispersion filter, not from a painted outline. */
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,calc(0.60 * var(--rim, 0.12))),
+    inset 0 -1px 0 rgba(255,255,255,calc(0.15 * var(--rim, 0.12))),
+    inset 0 0 0 1px rgba(255,255,255,calc(0.20 * var(--rim, 0.12))),
+    inset 0 0 16px rgba(0,0,0,0.10),
+    0 10px 30px rgba(0,0,0,0.25);
+}
+.glass::before {
+  content: "";
+  position: absolute; inset: 0; border-radius: inherit;
+  background: radial-gradient(120% 70% at 25% 0%, rgba(255,255,255,calc(0.08 + 0.27 * var(--rim, 0.12))), transparent 55%);
+  pointer-events: none;
+}
+
+/* Solid fallback: user preference, or the simulate switch below the stage */
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: rgba(24,28,44,0.92) !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  .glass::before { display: none; }
+}
+.stage.solid .glass {
+  background: rgba(24,28,44,0.92) !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+.stage.solid .glass::before { display: none; }
+
+/* Preset pill */
+.pill {
+  top: 16px; left: 0; right: 0; margin-inline: auto;
+  width: fit-content; max-width: calc(100% - 32px);
+  display: flex; gap: 2px; padding: 5px;
+  border-radius: 999px;
+}
+.pill button {
+  position: relative;
+  font: 500 14px var(--font-ui); color: inherit; text-shadow: inherit;
+  background: transparent; border: 0; border-radius: 999px;
+  padding: 8px 14px; cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+.pill button:hover { background: rgba(255,255,255,0.14); }
+.pill button[aria-pressed="true"] { background: rgba(255,255,255,0.30); }
+.pill button:focus-visible, .send:focus-visible, .lens:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Draggable lens */
+.lens {
+  left: 0; top: 0; width: 148px; height: 148px; border-radius: 50%;
+  cursor: grab; touch-action: none; user-select: none;
+}
+.lens:active { cursor: grabbing; }
+
+/* Composer */
+.composer {
+  bottom: 16px; left: 0; right: 0; margin-inline: auto;
+  width: min(600px, calc(100% - 32px));
+  border-radius: 30px; padding: 10px 10px 10px 18px;
+  display: flex; align-items: center; gap: 8px;
+}
+.composer textarea {
+  flex: 1; min-width: 0; resize: none; border: 0; outline: 0;
+  background: transparent; color: inherit; text-shadow: inherit;
+  font: 400 16px/1.4 var(--font-ui);
+  padding: 8px 0; max-height: 112px;
+}
+.composer textarea::placeholder { color: rgba(255,255,255,0.78); }
+.send {
+  flex-shrink: 0; width: 42px; height: 42px; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.5); background: rgba(255,255,255,0.16);
+  color: #fff; font-size: 18px; cursor: pointer;
+  transition: transform 0.25s ease, opacity 0.2s ease;
+}
+.send:hover:not(:disabled) { transform: scale(1.08); }
+.send:active:not(:disabled) { transform: scale(0.94); }
+.send:disabled { opacity: 0.5; cursor: default; }
+.echo {
+  position: absolute; z-index: 1; left: 0; right: 0; margin-inline: auto;
+  bottom: 96px; width: min(600px, calc(100% - 32px));
+  margin-block: 0; font-family: var(--font-mono); font-size: 12px;
+  color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Controls ---------- */
+.panel, .notes {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 16px; padding: 20px;
+}
+.sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px 24px; }
+.ctl { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 500; }
+.ctl-head output { font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ctl input[type="range"] { width: 100%; accent-color: var(--accent); }
+.ctl small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.toggles { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.toggles label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.toggles input { accent-color: var(--accent); width: 16px; height: 16px; }
+.reset {
+  margin-left: auto; font: 500 14px var(--font-ui); color: var(--fg);
+  background: transparent; border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 14px; cursor: pointer;
+}
+.reset:hover { border-color: var(--accent); color: var(--accent); }
+.reset:focus-visible, .ctl input:focus-visible, .toggles input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 440px; font-size: 14px; }
+th, td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+tr:last-child td { border-bottom: 0; }
+.notes ul { margin: 16px 0 0; padding-left: 18px; color: var(--muted); }
+.notes li + li { margin-top: 6px; }
+code { font-family: var(--font-mono); font-size: 12.5px; }
+
+@media (max-width: 520px) {
+  .pill button { padding: 8px 10px; font-size: 13px; }
+  .scene-word { left: 16px; }
+  .reset { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+</style>
+
+<svg id="lg-svg" width="0" height="0" aria-hidden="true" style="position:absolute"><defs id="lg-defs"></defs></svg>
+
+<main class="wrap">
+  <header>
+    <h1>Liquid Glass Lab</h1>
+    <p class="lead">Three glass layers sit over a ruled test chart. Where the grid lines kink and split into color fringes at a glass edge, the refraction and dispersion filter is working. Drag the lens, pick a preset, or change the sliders.</p>
+    <ul class="chips" aria-label="Rendering status">
+      <li class="chip" id="chip-engine">Engine: <b>checking</b></li>
+      <li class="chip" id="chip-mode">Mode: <b>checking</b></li>
+    </ul>
+  </header>
+
+  <section class="stage" id="stage" aria-label="Glass demo over a test chart">
+    <div class="scene" aria-hidden="true">
+      <div class="scene-word">REFRACT</div>
+      <div class="scene-ruler" id="ruler"></div>
+      <div class="scene-bars"></div>
+    </div>
+
+    <div class="glass pill" data-radius="full" role="group" aria-label="Glass presets">
+      <button type="button" data-preset="clear" aria-pressed="false">Clear</button>
+      <button type="button" data-preset="frosted" aria-pressed="false">Frosted</button>
+      <button type="button" data-preset="liquid" aria-pressed="true">Liquid</button>
+      <button type="button" data-preset="heavy" aria-pressed="false">Heavy</button>
+    </div>
+
+    <div class="glass lens" id="lens" data-radius="full" tabindex="0" role="img"
+         aria-label="Glass lens. Drag it, or focus it and use the arrow keys, to move it over the chart."></div>
+
+    <p class="echo" id="echo" aria-live="polite"></p>
+
+    <div class="glass composer" data-radius="30">
+      <textarea id="msg" rows="1" placeholder="Type a message..." aria-label="Message"></textarea>
+      <button type="button" class="send" id="send" aria-label="Send message" disabled>&#10148;</button>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="ctl-title">
+    <h2 id="ctl-title">Glass settings</h2>
+    <div class="sliders">
+      <div class="ctl">
+        <div class="ctl-head"><label for="s-blur">Blur</label><output id="o-blur" for="s-blur"></output></div>
+        <input type="range" id="s-blur" min="0" max="20" step="1">
+        <small>Keep it low. A large blur turns the lens into plain frosted glass.</small>
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="s-saturate">Saturation boost</label><output id="o-saturate" for="s-saturate"></output></div>
+        <input type="range" id="s-saturate" min="100" max="220" step="5">
+        <small>Makes colors behind the glass richer.</small>
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="s-tint">White tint</label><output id="o-tint" for="s-tint"></output></div>
+        <input type="range" id="s-tint" min="0" max="40" step="1">
+        <small>Opacity of the white veil over the backdrop.</small>
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="s-scale">Refraction strength</label><output id="o-scale" for="s-scale"></output></div>
+        <input type="range" id="s-scale" min="0" max="120" step="2">
+        <small>Maximum pixel shift, the <code>scale</code> of the displacement map.</small>
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="s-bezel">Bezel width</label><output id="o-bezel" for="s-bezel"></output></div>
+        <input type="range" id="s-bezel" min="4" max="50" step="1">
+        <small>How far in from the edge the bending reaches.</small>
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="s-disp">Edge dispersion</label><output id="o-disp" for="s-disp"></output></div>
+        <input type="range" id="s-disp" min="0" max="100" step="1">
+        <small>How far red and blue split apart at the rim. Needs refraction strength above 0.</small>
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="s-rim">White edge light</label><output id="o-rim" for="s-rim"></output></div>
+        <input type="range" id="s-rim" min="0" max="100" step="1">
+        <small>The painted highlight on the outline. Keep it low so the edge reads as glass.</small>
+      </div>
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" id="t-refract" checked> Refraction</label>
+      <label><input type="checkbox" id="t-flip"> Flip bend direction</label>
+      <label><input type="checkbox" id="t-solid"> Simulate reduced transparency</label>
+      <button type="button" class="reset" id="reset">Reset</button>
+    </div>
+  </section>
+
+  <section class="notes" aria-labelledby="notes-title">
+    <h2 id="notes-title">What each browser shows</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Browser</th><th>Frosted blur</th><th>Edge refraction</th></tr></thead>
+        <tbody>
+          <tr><td>Chrome, Edge, Opera</td><td>Yes</td><td>Yes</td></tr>
+          <tr><td>Safari and every iOS browser</td><td>Yes</td><td>No, SVG backdrop filters are ignored</td></tr>
+          <tr><td>Firefox</td><td>Yes</td><td>No, the displacement map renders nothing</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li>The page detects Chromium with <code>navigator.userAgentData</code> and only then builds the displacement maps. Everyone else keeps the blurred panel.</li>
+      <li>Dispersion displaces the backdrop three times with slightly different strengths, keeps the red, green or blue channel from each, and adds them back together. The colored fringe at the rim is whatever sits behind the glass, split apart.</li>
+      <li>Each glass element gets its own SVG filter and its own map, sized to the element and rebuilt only when its size, radius, bezel or bend direction changes.</li>
+      <li>With <code>prefers-reduced-transparency</code> set, or the simulate switch on, the glass becomes a solid dark panel and no map is built.</li>
+      <li>Three glass layers is the budget here. Each one is a separate backdrop pass, so reserve them for navigation and overlays.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+(function () {
+  var NS = "http://www.w3.org/2000/svg";
+  var isChromium = !!(navigator.userAgentData && navigator.userAgentData.brands &&
+    navigator.userAgentData.brands.some(function (b) { return b.brand === "Chromium"; }));
+  var rtMedia = window.matchMedia("(prefers-reduced-transparency: reduce)");
+
+  var stage = document.getElementById("stage");
+  var defs = document.getElementById("lg-defs");
+
+  var presets = {
+    clear:   { blur: 2,  saturate: 140, tint: 6,  scale: 30, bezel: 18, disp: 30, rim: 10 },
+    frosted: { blur: 14, saturate: 150, tint: 18, scale: 0,  bezel: 20, disp: 0,  rim: 20 },
+    liquid:  { blur: 4,  saturate: 160, tint: 10, scale: 40, bezel: 22, disp: 45, rim: 12 },
+    heavy:   { blur: 6,  saturate: 180, tint: 12, scale: 90, bezel: 34, disp: 70, rim: 10 }
+  };
+  var state = { blur: 4, saturate: 160, tint: 10, scale: 40, bezel: 22, disp: 45, rim: 12, refract: true, flip: false, solid: false };
+  var units = { blur: " px", saturate: "%", tint: "%", scale: " px", bezel: " px", disp: "%", rim: "%" };
+
+  /* ---- Ruler under the chart ---- */
+  var ruler = document.getElementById("ruler");
+  for (var i = 0; i < 30; i++) {
+    var s = document.createElement("span");
+    s.textContent = i * 40;
+    ruler.appendChild(s);
+  }
+
+  /* ---- Displacement map: signed distance field of a rounded rectangle ---- */
+  function makeDisplacementMap(w, h, r, bezel, flip) {
+    var canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    var ctx = canvas.getContext("2d");
+    var img = ctx.createImageData(w, h);
+    var sign = flip ? -1 : 1;
+    function sdf(x, y) {
+      var qx = Math.abs(x - w / 2) - (w / 2 - r);
+      var qy = Math.abs(y - h / 2) - (h / 2 - r);
+      return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+    }
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        var inset = -sdf(x, y);
+        var dx = 0, dy = 0;
+        if (inset > 0 && inset < bezel) {
+          var nx = sdf(x + 1, y) - sdf(x - 1, y);
+          var ny = sdf(x, y + 1) - sdf(x, y - 1);
+          var len = Math.hypot(nx, ny) || 1;
+          var t = 1 - inset / bezel;
+          var strength = t * t;
+          dx = sign * (-nx / len) * strength;
+          dy = sign * (-ny / len) * strength;
+        }
+        var idx = (y * w + x) * 4;
+        img.data[idx]     = 128 + dx * 127;
+        img.data[idx + 1] = 128 + dy * 127;
+        img.data[idx + 2] = 128;
+        img.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas.toDataURL();
+  }
+
+  /* ---- One filter per glass element ---- */
+  var glass = Array.prototype.map.call(document.querySelectorAll(".glass"), function (el, n) {
+    var id = "lg-filter-" + n;
+    var f = document.createElementNS(NS, "filter");
+    f.setAttribute("id", id);
+    f.setAttribute("color-interpolation-filters", "sRGB");
+    f.setAttribute("x", "0"); f.setAttribute("y", "0");
+    f.setAttribute("width", "100%"); f.setAttribute("height", "100%");
+    var img = document.createElementNS(NS, "feImage");
+    img.setAttribute("x", "0"); img.setAttribute("y", "0");
+    img.setAttribute("preserveAspectRatio", "none");
+    img.setAttribute("result", "map");
+    /* Dispersion: displace the backdrop three times with different strengths,
+       keep one color channel from each, then add the channels back together. */
+    f.appendChild(img);
+    var disps = [];
+    var channels = [
+      { n: "r", m: "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" },
+      { n: "g", m: "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" },
+      { n: "b", m: "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" }
+    ];
+    channels.forEach(function (c) {
+      var d = document.createElementNS(NS, "feDisplacementMap");
+      d.setAttribute("in", "SourceGraphic");
+      d.setAttribute("in2", "map");
+      d.setAttribute("scale", "40");
+      d.setAttribute("xChannelSelector", "R");
+      d.setAttribute("yChannelSelector", "G");
+      d.setAttribute("result", "d" + c.n);
+      var m = document.createElementNS(NS, "feColorMatrix");
+      m.setAttribute("in", "d" + c.n);
+      m.setAttribute("type", "matrix");
+      m.setAttribute("values", c.m);
+      m.setAttribute("result", "c" + c.n);
+      f.appendChild(d); f.appendChild(m);
+      disps.push(d);
+    });
+    var rg = document.createElementNS(NS, "feBlend");
+    rg.setAttribute("in", "cr"); rg.setAttribute("in2", "cg");
+    rg.setAttribute("mode", "screen"); rg.setAttribute("result", "rg");
+    var rgb = document.createElementNS(NS, "feBlend");
+    rgb.setAttribute("in", "rg"); rgb.setAttribute("in2", "cb");
+    rgb.setAttribute("mode", "screen");
+    f.appendChild(rg); f.appendChild(rgb);
+    defs.appendChild(f);
+    return { el: el, id: id, img: img, disps: disps, key: "", ready: false };
+  });
+
+  function radiusFor(el, w, h) {
+    var max = Math.min(w, h) / 2;
+    if (el.dataset.radius === "full") return max;
+    return Math.min(parseFloat(el.dataset.radius) || 0, max);
+  }
+
+  function refractionAllowed() {
+    return isChromium && !rtMedia.matches && !state.solid && state.refract && state.scale > 0;
+  }
+
+  function updateMap(g) {
+    if (!isChromium) return;
+    var w = g.el.offsetWidth, h = g.el.offsetHeight;
+    if (!w || !h) return;
+    var r = radiusFor(g.el, w, h);
+    var bezel = Math.min(state.bezel, Math.min(w, h) / 2);
+    var key = [w, h, r, bezel, state.flip].join("x");
+    if (key === g.key) return;
+    g.key = key;
+    g.img.setAttribute("width", w);
+    g.img.setAttribute("height", h);
+    g.img.setAttribute("href", makeDisplacementMap(w, h, r, bezel, state.flip));
+    g.ready = true;
+  }
+
+  function applyStyle(g) {
+    var base = "blur(" + state.blur + "px) saturate(" + state.saturate + "%)";
+    var on = refractionAllowed() && g.ready;
+    var value = on ? "url(#" + g.id + ") " + base : base;
+    var spread = (state.disp / 100) * 0.5;
+    g.disps[0].setAttribute("scale", state.scale * (1 + spread));
+    g.disps[1].setAttribute("scale", state.scale);
+    g.disps[2].setAttribute("scale", state.scale * (1 - spread));
+    g.el.style.setProperty("--rim", state.rim / 100);
+    g.el.style.setProperty("backdrop-filter", value);
+    g.el.style.setProperty("-webkit-backdrop-filter", value);
+    g.el.style.background = "rgba(255,255,255," + (state.tint / 100) + ")";
+  }
+
+  function updateChips() {
+    var engine = document.getElementById("chip-engine");
+    var mode = document.getElementById("chip-mode");
+    engine.firstElementChild.textContent = isChromium ? "Chromium" : "Not Chromium";
+    engine.dataset.state = isChromium ? "ok" : "warn";
+    var label, st = "ok";
+    if (rtMedia.matches || state.solid) { label = "Solid panels (reduced transparency)"; st = "warn"; }
+    else if (!isChromium) { label = "Blur only, refraction unsupported"; st = "warn"; }
+    else if (!state.refract) { label = "Blur only, refraction off"; st = "warn"; }
+    else if (state.scale === 0) { label = "Blur only, strength is 0"; st = "warn"; }
+    else { label = "Blur plus edge refraction"; }
+    mode.firstElementChild.textContent = label;
+    mode.dataset.state = st;
+  }
+
+  function applyAll() {
+    glass.forEach(applyStyle);
+    stage.classList.toggle("solid", state.solid);
+    updateChips();
+  }
+
+  var mapTimer = null;
+  function scheduleMaps(delay) {
+    clearTimeout(mapTimer);
+    mapTimer = setTimeout(function () {
+      if (isChromium && !rtMedia.matches && !state.solid) glass.forEach(updateMap);
+      applyAll();
+    }, delay == null ? 80 : delay);
+  }
+
+  /* ---- Controls ---- */
+  var inputs = {};
+  ["blur", "saturate", "tint", "scale", "bezel", "disp", "rim"].forEach(function (k) {
+    inputs[k] = document.getElementById("s-" + k);
+    inputs[k].addEventListener("input", function () {
+      state[k] = +inputs[k].value;
+      syncOutputs();
+      clearPreset();
+      if (k === "bezel") scheduleMaps(60); else applyAll();
+    });
+  });
+  function syncOutputs() {
+    Object.keys(units).forEach(function (k) {
+      document.getElementById("o-" + k).textContent = state[k] + units[k];
+    });
+  }
+  function syncInputs() {
+    Object.keys(units).forEach(function (k) { inputs[k].value = state[k]; });
+    syncOutputs();
+  }
+
+  var presetButtons = Array.prototype.slice.call(document.querySelectorAll("[data-preset]"));
+  function setPressed(name) {
+    presetButtons.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.preset === name)); });
+  }
+  function clearPreset() { setPressed(""); }
+  function usePreset(name) {
+    Object.assign(state, presets[name]);
+    syncInputs();
+    setPressed(name);
+    scheduleMaps(0);
+  }
+  presetButtons.forEach(function (b) {
+    b.addEventListener("click", function () { usePreset(b.dataset.preset); });
+  });
+
+  var tRefract = document.getElementById("t-refract");
+  var tFlip = document.getElementById("t-flip");
+  var tSolid = document.getElementById("t-solid");
+  tRefract.addEventListener("change", function () { state.refract = tRefract.checked; scheduleMaps(0); });
+  tFlip.addEventListener("change", function () { state.flip = tFlip.checked; scheduleMaps(0); });
+  tSolid.addEventListener("change", function () { state.solid = tSolid.checked; scheduleMaps(0); });
+  document.getElementById("reset").addEventListener("click", function () {
+    state.refract = true; state.flip = false; state.solid = false;
+    tRefract.checked = true; tFlip.checked = false; tSolid.checked = false;
+    usePreset("liquid");
+  });
+  if (rtMedia.addEventListener) rtMedia.addEventListener("change", function () { scheduleMaps(0); });
+
+  /* ---- Composer ---- */
+  var msg = document.getElementById("msg");
+  var send = document.getElementById("send");
+  var echo = document.getElementById("echo");
+  function fit() {
+    msg.style.height = "auto";
+    msg.style.height = Math.min(msg.scrollHeight, 112) + "px";
+  }
+  function submit() {
+    var text = msg.value.trim();
+    if (!text) return;
+    echo.textContent = "Demo message: " + text;
+    msg.value = "";
+    send.disabled = true;
+    fit();
+  }
+  msg.addEventListener("input", function () { send.disabled = !msg.value.trim(); fit(); });
+  msg.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
+  });
+  send.addEventListener("click", submit);
+
+  /* ---- Draggable lens ---- */
+  var lens = document.getElementById("lens");
+  var pos = { x: 0, y: 0 };
+  var grab = null;
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function place(x, y) {
+    pos.x = clamp(x, 0, Math.max(0, stage.clientWidth - lens.offsetWidth));
+    pos.y = clamp(y, 0, Math.max(0, stage.clientHeight - lens.offsetHeight));
+    lens.style.transform = "translate(" + pos.x + "px," + pos.y + "px)";
+  }
+  place(stage.clientWidth * 0.5 - 74, stage.clientHeight * 0.36);
+  lens.addEventListener("pointerdown", function (e) {
+    var r = stage.getBoundingClientRect();
+    grab = { dx: e.clientX - r.left - pos.x, dy: e.clientY - r.top - pos.y };
+    lens.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  lens.addEventListener("pointermove", function (e) {
+    if (!grab) return;
+    var r = stage.getBoundingClientRect();
+    place(e.clientX - r.left - grab.dx, e.clientY - r.top - grab.dy);
+  });
+  function drop() { grab = null; }
+  lens.addEventListener("pointerup", drop);
+  lens.addEventListener("pointercancel", drop);
+  lens.addEventListener("keydown", function (e) {
+    var step = e.shiftKey ? 48 : 12;
+    var moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (moves[e.key]) { e.preventDefault(); place(pos.x + moves[e.key][0], pos.y + moves[e.key][1]); }
+  });
+
+  /* ---- Resize: rebuild maps only when an element's size changes ---- */
+  if (window.ResizeObserver) {
+    var ro = new ResizeObserver(function () { place(pos.x, pos.y); scheduleMaps(120); });
+    glass.forEach(function (g) { ro.observe(g.el); });
+    ro.observe(stage);
+  } else {
+    window.addEventListener("resize", function () { place(pos.x, pos.y); scheduleMaps(120); });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { scheduleMaps(0); });
+
+  syncInputs();
+  scheduleMaps(0);
+})();
+</script>
+
+</body></html>
